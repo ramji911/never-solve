@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NEVER SOLVE — 100 Levels</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#080d18;color:#eef4ff;font-family:system-ui,Arial;display:flex;justify-content:center;min-height:100vh}
+main{width:min(100%,650px);padding:14px;display:flex;flex-direction:column;gap:11px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:25px;letter-spacing:1px;margin:0}h1 span{color:#68f0c5}
+.stats{display:flex;gap:6px}.pill{background:#17233a;border:1px solid #2b3d5d;border-radius:11px;padding:7px 9px;font-size:12px}
+#stage{position:relative;background:#101a2d;border:1px solid #314566;border-radius:18px;overflow:hidden;box-shadow:0 15px 40px #0008}
+canvas{width:100%;height:auto;display:block;aspect-ratio:4/3}
+#overlay{position:absolute;inset:0;background:#070c18eF;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
+.panel{max-width:340px}.panel h2{font-size:26px;margin:0 0 8px}.panel p{color:#c2cde0;line-height:1.5}
+button{border:0;border-radius:12px;padding:12px 16px;font-weight:800;font-size:15px;cursor:pointer}
+.primary{background:#68f0c5;color:#07131b}.secondary{background:#233451;color:#eff5ff;border:1px solid #3b5278}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(100%,310px);margin:auto}
+.controls button{height:52px;background:#1a2943;color:#eff5ff;border:1px solid #354b70;font-size:21px;touch-action:none}
+.controls .blank{visibility:hidden}.actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.note{text-align:center;color:#a9bad4;font-size:12px;margin:0}
+#progress{height:7px;background:#1a2940;border-radius:20px;overflow:hidden}#bar{height:100%;width:1%;background:#68f0c5}
+footer{text-align:center;color:#7486a5;font-size:11px}
+</style></head>
+<body><main>
+<header><h1>NEVER <span>SOLVE</span></h1><div class="stats"><div class="pill">LEVEL <b id="lv">1</b>/100</div><div class="pill">⏱ <b id="tm">0</b>s</div><div class="pill">🔑 <b id="key">नहीं</b></div></div></header>
+<div id="progress"><div id="bar"></div></div>
+<div id="stage"><canvas id="view" width="900" height="675"></canvas><div id="overlay"><div class="panel"><h2>NEVER SOLVE</h2><p>100 levels. One way out.<br>Find the golden key, then reach the green exit. Use the arrows or swipe to explore.</p><button class="primary" id="start">START GAME</button></div></div></div>
+<p class="note">ऊपर/नीचे चलने के लिए ▲ ▼ और दिशा बदलने के लिए ◀ ▶ दबाएँ।</p>
+<div class="controls"><button class="blank"> </button><button data-act="forward">▲</button><button class="blank"> </button><button data-act="turnL">◀</button><button data-act="back">▼</button><button data-act="turnR">▶</button></div>
+<div class="actions"><button class="secondary" id="restart">Restart level</button><button class="secondary" id="sound">Sound: ON</button></div>
+<footer>NEVER SOLVE • 100 LEVEL MAZE CHALLENGE • Made for mobile</footer>
+</main>
+<script>
+const c=document.getElementById('view'),g=c.getContext('2d');
+const overlay=document.getElementById('overlay'),lvEl=document.getElementById('lv'),tmEl=document.getElementById('tm'),keyEl=document.getElementById('key'),bar=document.getElementById('bar');
+let level=1,grid=[],x=1,y=1,dir=0,hasKey=false,running=false,seconds=0,timer=null,soundOn=true,audio=null;
+const dirs=[[0,-1],[1,0],[0,1],[-1,0]];
+function beep(f=500,d=.07){if(!soundOn)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();let o=audio.createOscillator(),v=audio.createGain();o.connect(v);v.connect(audio.destination);o.frequency.value=f;v.gain.value=.045;o.start();v.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.stop(audio.currentTime+d)}catch(e){}}
+function sizeForLevel(){return Math.min(25,9+Math.floor((level-1)/8)*2)}
+function makeMaze(){
+ let n=sizeForLevel();if(n%2===0)n++;grid=Array.from({length:n},()=>Array(n).fill('#'));
+ let stack=[[1,1]];grid[1][1]='.';
+ while(stack.length){let [cx,cy]=stack[stack.length-1],opts=[];
+  for(let [dx,dy] of [[0,-2],[2,0],[0,2],[-2,0]]){let nx=cx+dx,ny=cy+dy;if(nx>0&&ny>0&&nx<n-1&&ny<n-1&&grid[ny][nx]==='#')opts.push([nx,ny,dx,dy])}
+  if(!opts.length){stack.pop();continue}
+  let [nx,ny,dx,dy]=opts[Math.floor(Math.random()*opts.length)];grid[cy+dy/2][cx+dx/2]='.';grid[ny][nx]='.';stack.push([nx,ny]);
+ }
+ // Exit at farthest reachable open cell; choose a distant cell via BFS.
+ let q=[[1,1]],dist=Array.from({length:n},()=>Array(n).fill(-1));dist[1][1]=0;let far=[1,1];
+ for(let i=0;i<q.length;i++){let [cx,cy]=q[i];if(dist[cy][cx]>dist[far[1]][far[0]])far=[cx,cy];for(let [dx,dy] of dirs){let nx=cx+dx,ny=cy+dy;if(grid[ny]?.[nx]==='.'&&dist[ny][nx]<0){dist[ny][nx]=dist[cy][cx]+1;q.push([nx,ny])}}}
+ grid[far[1]][far[0]]='E';
+ let candidates=q.filter(([cx,cy])=>!(cx===1&&cy===1)&&!(cx===far[0]&&cy===far[1]));
+ let keySpot=candidates[Math.floor(candidates.length*.55)]||q[Math.floor(q.length/2)];grid[keySpot[1]][keySpot[0]]='K';
+ x=1;y=1;dir=0;hasKey=false;sync();
+}
+function sync(){lvEl.textContent=level;keyEl.textContent=hasKey?'हाँ':'नहीं';bar.style.width=level+'%';}
+function start(){overlay.style.display='none';running=true;seconds=0;tmEl.textContent='0';clearInterval(timer);timer=setInterval(()=>{if(running){seconds++;tmEl.textContent=seconds}},1000);makeMaze();draw()}
+function tile(a,b){return grid[b]?.[a]||'#'}
+function moveForward(sign=1){if(!running)return;let [dx,dy]=dirs[dir];let nx=x+dx*sign,ny=y+dy*sign;if(tile(nx,ny)==='#'){beep(140);return}x=nx;y=ny;onTile();draw()}
+function onTile(){if(tile(x,y)==='K'){hasKey=true;grid[y][x]='.';beep(900);sync()}if(tile(x,y)==='E'){if(hasKey){beep(1100);if(level===100)finish('YOU SOLVED NEVER SOLVE!','तुमने सभी 100 Levels पूरे कर लिए! कुल समय: '+seconds+' सेकंड।','PLAY AGAIN',true);else finish('LEVEL '+level+' COMPLETE!','चाबी मिल गई और Exit तक पहुँच गए। समय: '+seconds+' सेकंड।','NEXT LEVEL',false)}else beep(220)}}
+function finish(title,msg,btn,all){running=false;clearInterval(timer);overlay.innerHTML=`<div class="panel"><h2>${title}</h2><p>${msg}</p><button class="primary" id="next">${btn}</button></div>`;overlay.style.display='flex';document.getElementById('next').onclick=()=>{if(all)level=1;else level++;start()}}
+function turn(n){if(!running)return;dir=(dir+n+4)%4;beep(360,.04);draw()}
+function act(a){if(a==='forward')moveForward(1);if(a==='back')moveForward(-1);if(a==='turnL')turn(-1);if(a==='turnR')turn(1)}
+document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>act(b.dataset.act)));
+document.getElementById('start').onclick=start;document.getElementById('restart').onclick=()=>{if(running)start()};
+document.getElementById('sound').onclick=e=>{soundOn=!soundOn;e.target.textContent='Sound: '+(soundOn?'ON':'OFF');beep()};
+let tx=0,ty=0;c.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+c.addEventListener('touchend',e=>{if(!running)return;let dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;if(Math.abs(dx)>Math.abs(dy))turn(dx>0?1:-1);else moveForward(dy<0?1:-1)},{passive:true});
+function draw(){
+ let W=c.width,H=c.height;g.clearRect(0,0,W,H);let bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#1a2944');bg.addColorStop(.55,'#101b30');bg.addColorStop(1,'#080e1b');g.fillStyle=bg;g.fillRect(0,0,W,H);
+ // subtle floor grid
+ g.strokeStyle='#263754';g.globalAlpha=.35;for(let i=0;i<9;i++){g.beginPath();g.moveTo(0,H*.58+i*i*2);g.lineTo(W,H*.58+i*i*2);g.stroke()}g.globalAlpha=1;
+ let [fx,fy]=dirs[dir],rx=-fy,ry=fx;
+ for(let d=5;d>=0;d--){
+  let cx=x+fx*d,cy=y+fy*d,half=W*(.44-d*.064),top=H*(.18+d*.055),bot=H*(.83-d*.055);
+  for(let side of [-1,1]){let wx=cx+rx*side,wy=cy+ry*side;if(tile(wx,wy)==='#'){let edge=W/2+side*half;let shade=105-d*12;g.fillStyle=`rgb(${shade*.45},${shade*.62},${shade})`;g.beginPath();g.moveTo(edge,top);g.lineTo(edge,bot);g.lineTo(W/2+(edge-W/2)*.88,H/2+(bot-H/2)*.88);g.lineTo(W/2+(edge-W/2)*.88,H/2+(top-H/2)*.88);g.closePath();g.fill();g.strokeStyle='#60789f';g.stroke()}}
+  let ahead=tile(cx+fx,cy+fy);if(ahead==='#'){g.fillStyle='#293d5d';g.fillRect(W/2-half,top,half*2,bot-top);g.strokeStyle='#7188ae';g.strokeRect(W/2-half,top,half*2,bot-top);break}
+  let t=tile(cx,cy);if(t==='K'||t==='E'){let s=42-d*5;g.shadowBlur=22;g.shadowColor=t==='K'?'#ffd45b':'#68f0c5';g.fillStyle=t==='K'?'#ffd45b':'#68f0c5';if(t==='K'){g.beginPath();g.arc(W/2,H/2,s*.32,0,Math.PI*2);g.fill();g.fillRect(W/2-s*.09,H/2+s*.2,s*.18,s*.55)}else{g.fillRect(W/2-s*.38,H/2-s*.55,s*.76,s*1.1)}g.shadowBlur=0}
+ }
+ // HUD
+ g.fillStyle='#eaf2ff';g.font='bold 23px system-ui';g.fillText('LEVEL '+level,W/2-60,38);g.font='17px system-ui';g.fillStyle='#c6d5ed';g.fillText(hasKey?'KEY FOUND ✓':'FIND THE GOLDEN KEY',25,H-28);
+ g.fillStyle='#8fa6c9';g.fillText(['NORTH','EAST','SOUTH','WEST'][dir],W-125,H-28);
+}
+makeMaze();draw();
+</script></body></html>
